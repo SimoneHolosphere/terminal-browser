@@ -52,19 +52,21 @@ export interface PaletteView {
   items: { id: string; label: string; shortcut: string }[];
 }
 
+export type BrowseSource = "history" | "bookmarks";
+
 export interface NewTabResult {
   text: string;
   detail: string | null;
   meta: string | null;
   favicon: string | null;
-  icon: "search" | "globe" | "file" | "history";
+  icon: "search" | "globe" | "file" | "history" | "bookmark";
 }
 
 export interface NewTabView {
   results: NewTabResult[];
   index: number;
   noTabs: boolean;
-  browsing: boolean;
+  browsing: BrowseSource | null;
   query: string;
   empty: string | null;
 }

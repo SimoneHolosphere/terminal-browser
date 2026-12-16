@@ -56,13 +56,13 @@ function homeRelative(file: string): string {
   return file === home || file.startsWith(`${home}/`) ? `~${file.slice(home.length)}` : file;
 }
 
-function addressOf(url: URL): { host: string; rest: string } {
+export function addressOf(url: URL): { host: string; rest: string } {
   const host = url.host.toLowerCase().replace(/^www\./, "");
   const pathname = url.pathname === "/" && !url.hash ? "" : url.pathname;
   return { host, rest: `${pathname}${url.search}${url.hash}`.toLowerCase() };
 }
 
-function typedAddress(query: string): string {
+export function typedAddress(query: string): string {
   return query
     .trim()
     .toLowerCase()
@@ -84,7 +84,7 @@ export function frecency(entry: RecentEntry, now: number): number {
   return (1 + Math.log(Math.max(1, entry.visits))) * recency(entry.lastVisit, now);
 }
 
-function words(text: string): string[] {
+export function words(text: string): string[] {
   return text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 }
 

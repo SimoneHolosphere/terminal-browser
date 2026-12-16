@@ -39,6 +39,8 @@ export const COMMANDS = {
   "record.toggle": { label: "Record page", keys: shared(["ctrl+shift+r"]) },
   "grab.toggle": { label: "Send to agent", keys: shared(["ctrl+g"]) },
   "history.open": { label: "Tab history", keys: shared([]) },
+  "bookmark.toggle": { label: "Bookmark page", keys: platform(["cmd+d", "ctrl+d"], ["ctrl+d"]) },
+  "bookmark.open": { label: "Bookmarks", keys: shared([]) },
   "data.clear": {
     label: "Clear browsing data",
     keys: platform(["cmd+shift+x", "ctrl+shift+x"], ["ctrl+shift+x"]),
