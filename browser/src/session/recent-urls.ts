@@ -184,13 +184,17 @@ export function rankRecent(entries: Iterable<RecentEntry>, query: string, now = 
 
 const HISTORY_WORDS = ["tab history", "history", "recent", "recents", "recently visited", "visited"];
 
-export function historyMatch(query: string): "exact" | "partial" | null {
+export function namedMatch(names: readonly string[], query: string): "exact" | "partial" | null {
   const typed = query.trim().toLowerCase().replace(/\s+/g, " ");
   if (typed.length < 3) return null;
-  if (HISTORY_WORDS.includes(typed)) return "exact";
-  return HISTORY_WORDS.some((word) => word.startsWith(typed) || word.split(" ").some((part) => part.startsWith(typed)))
+  if (names.includes(typed)) return "exact";
+  return names.some((name) => name.startsWith(typed) || name.split(" ").some((part) => part.startsWith(typed)))
     ? "partial"
     : null;
+}
+
+export function historyMatch(query: string): "exact" | "partial" | null {
+  return namedMatch(HISTORY_WORDS, query);
 }
 
 export class RecentUrls {

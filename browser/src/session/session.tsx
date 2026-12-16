@@ -102,7 +102,7 @@ import { Telemetry } from "../telemetry";
 import { fetchSuggestions } from "./suggest";
 import { historyMatch, recentKey, recentUrlsAt } from "./recent-urls";
 import type { RecentMatch, RecentUrls } from "./recent-urls";
-import { bookmarksAt } from "./bookmarks";
+import { bookmarksAt, bookmarksListMatch } from "./bookmarks";
 import type { Bookmark, Bookmarks } from "./bookmarks";
 import { TabManager } from "./tabs";
 import { loadSession, newResumeId, removeSession, saveSession } from "./resume";
@@ -183,6 +183,7 @@ function bundledFontPath(): string {
 interface NewTabState {
   query: string;
   history: "exact" | "partial" | null;
+  bookmarksList: "exact" | "partial" | null;
   bookmarks: Bookmark[];
   recent: RecentMatch[];
   suggestions: string[];
@@ -197,11 +198,11 @@ const IMPORT_SUPPORTED = process.platform === "darwin" || process.platform === "
 const FULL_DISK_ACCESS_SETTINGS = "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles";
 
 interface NewTabItem extends NewTabResult {
-  open: { url: string } | { search: string } | "browse";
+  open: { url: string } | { search: string } | { browse: BrowseSource };
 }
 
 const TAB_HISTORY_COPY = { label: "Tab history", empty: "Nothing visited yet", none: "No matches" };
-const BOOKMARKS_COPY = { empty: "No bookmarks yet", none: "No matches", tag: "bookmark" };
+const BOOKMARKS_COPY = { label: "Bookmarks", empty: "No bookmarks yet", none: "No matches", tag: "bookmark" };
 const BROWSE_ROWS = 10;
 
 function ago(ms: number): string {
@@ -1109,6 +1110,10 @@ class Session {
       } else if (event.key === "enter") this.runPalette();
       return true;
     }
+    if (this.newTab && (command === "bookmark.open" || command === "history.open")) {
+      this.browse(command === "bookmark.open" ? "bookmarks" : "history", this.newTab.browsing?.direct ?? false);
+      return true;
+    }
     if (this.newTab?.browsing) {
       const browsing = this.newTab.browsing;
       const step = listStep(event);
@@ -1883,9 +1888,14 @@ class Session {
   }
 
   private newTabResults(session: NewTabState): NewTabItem[] {
-    const history: NewTabItem[] = session.history
-      ? [{ text: TAB_HISTORY_COPY.label, detail: null, meta: null, favicon: null, icon: "history", open: "browse" }]
-      : [];
+    const lists: NewTabItem[] = [
+      ...(session.history
+        ? [{ text: TAB_HISTORY_COPY.label, detail: null, meta: null, favicon: null, icon: "history", open: { browse: "history" } } as const]
+        : []),
+      ...(session.bookmarksList
+        ? [{ text: BOOKMARKS_COPY.label, detail: null, meta: null, favicon: null, icon: "bookmark", open: { browse: "bookmarks" } } as const]
+        : []),
+    ];
     const bookmarked = session.bookmarks.map(
       (bookmark): NewTabItem => ({
         text: bookmark.title || displayUrl(bookmark.url),
@@ -1915,7 +1925,7 @@ class Session {
     const searches = session.suggestions
       .filter((text) => !shown.has(text.toLowerCase()))
       .map((text): NewTabItem => ({ text, detail: null, meta: null, favicon: null, icon: "search", open: { search: text } }));
-    return [...history, ...bookmarked, ...recent, ...searches];
+    return [...lists, ...bookmarked, ...recent, ...searches];
   }
 
   private closePageMenu() {
@@ -2209,6 +2219,7 @@ class Session {
     this.newTab = {
       query: "",
       history: null,
+      bookmarksList: null,
       bookmarks: [],
       recent: [],
       suggestions: [],
@@ -2230,7 +2241,7 @@ class Session {
       ? this.browseRows(session.browsing.source, session.browsing.filter)[index]
       : this.newTabResults(session)[index];
     if (!item) return;
-    if (item.open === "browse") return this.browse("history", false);
+    if ("browse" in item.open) return this.browse(item.open.browse, false);
     if ("search" in item.open) return this.actions.newTabSubmit(item.open.search);
     this.tabs.create(item.open.url);
     this.closeNewTabModal();
@@ -2331,12 +2342,13 @@ class Session {
     }
     session.query = text;
     session.history = this.recentUrlsOn() ? historyMatch(text) : null;
+    session.bookmarksList = bookmarksListMatch(text);
     session.bookmarks = this.bookmarks.match(text);
     session.recent = this.recentUrlsOn() ? this.recentUrls.match(text) : [];
     const taken = session.recent[0]?.confident ? session.recent[0].url : null;
     session.index =
-      session.history === "exact"
-        ? 0
+      session.history === "exact" || session.bookmarksList === "exact"
+        ? this.newTabResults(session).findIndex((item) => typeof item.open === "object" && "browse" in item.open)
         : this.newTabResults(session).findIndex((item) => typeof item.open === "object" && "url" in item.open && item.open.url === taken);
     if (session.timer) clearTimeout(session.timer);
     session.timer = null;

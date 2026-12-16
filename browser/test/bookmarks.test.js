@@ -4,7 +4,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { test } = require("node:test");
 
-const { Bookmarks, rankBookmarks } = require("../dist/session/bookmarks.js");
+const { Bookmarks, bookmarksListMatch, rankBookmarks } = require("../dist/session/bookmarks.js");
 
 function bookmark(url, { title = "", addedAt = 0 } = {}) {
   return { url, title, favicon: null, addedAt };
@@ -100,4 +100,12 @@ test("a broken bookmarks file loads as empty", () => {
   fs.writeFileSync(file, JSON.stringify([{ url: "https://a.com/" }, bookmark("https://b.com/", { addedAt: 1 })]));
   assert.deepEqual(urls(new Bookmarks(file).newestFirst()), ["https://b.com/"]);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("typing bookmarks, or the start of it, offers the bookmarks list", () => {
+  assert.equal(bookmarksListMatch("Bookmarks"), "exact");
+  assert.equal(bookmarksListMatch("favourites"), "exact");
+  assert.equal(bookmarksListMatch("book"), "partial");
+  assert.equal(bookmarksListMatch("bo"), null);
+  assert.equal(bookmarksListMatch("github"), null);
 });

@@ -1,7 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { addressOf, recentKey, typedAddress, words } from "./recent-urls";
+import { addressOf, namedMatch, recentKey, typedAddress, words } from "./recent-urls";
+
+const BOOKMARK_WORDS = ["bookmarks", "bookmark", "favorites", "favourites", "saved pages"];
+
+export function bookmarksListMatch(query: string): "exact" | "partial" | null {
+  return namedMatch(BOOKMARK_WORDS, query);
+}
 
 export interface Bookmark {
   url: string;
