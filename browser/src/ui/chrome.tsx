@@ -9,7 +9,7 @@ import { ImportDialog } from "./import-dialog";
 import { PageContextMenu } from "./context-menu";
 import { MarkupCanvas } from "./markup-canvas";
 import { NewTabCard, PaletteCard, UrlCard } from "./modals";
-import { DownloadHud, FindBar, Toast, ZoomHud } from "./overlays";
+import { DownloadHud, FindBar, Toast, VimHud, ZoomHud } from "./overlays";
 import { PageDialog } from "./page-dialog";
 import { PermissionPrompt } from "./permission-prompt";
 import { SettingsCard } from "./settings";
@@ -57,6 +57,7 @@ export function Chrome({
   newTab,
   urlEdit,
   zoomHud,
+  vimHud,
   download,
   toast,
   pageMenu,
@@ -89,6 +90,7 @@ export function Chrome({
   newTab: NewTabView | null;
   urlEdit: boolean;
   zoomHud: number | null;
+  vimHud: string | null;
   download: DownloadView | null;
   toast: ToastView | null;
   pageMenu: PageMenuView | null;
@@ -193,6 +195,7 @@ export function Chrome({
       {zoomHud != null && (
         <ZoomHud factor={zoomHud} layout={layout} theme={theme} findOpen={findOpen} />
       )}
+      {vimHud && <VimHud text={vimHud} layout={layout} theme={theme} />}
       {download && <DownloadHud download={download} layout={layout} theme={theme} />}
       {toast && <Toast toast={toast} actions={actions} layout={layout} theme={theme} safeRight={pageSafeRight} />}
       {progress != null && layout.radius === 0 && (

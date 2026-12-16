@@ -77,6 +77,14 @@ export const SETTINGS = {
     default: "on",
     choices: onOff,
   }),
+  "keys.vim": setting({
+    group: "general",
+    label: "Vim keys",
+    hint: "Navigate pages with vim-style keys (j/k scroll, H/L back and forward, gt/gT switch tabs). Typing in a text field, or pressing i, passes keys to the page until Escape.",
+    schema: z.enum(["on", "off"]),
+    default: "off",
+    choices: onOff,
+  }),
   "telemetry.usage": setting({
     group: "general",
     label: "Disable anonymous telemetry",

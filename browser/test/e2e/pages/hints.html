@@ -1,0 +1,13 @@
+<!doctype html>
+<title>hints</title>
+<style>
+  html, body { margin: 0; font: 24px sans-serif; }
+  p { margin: 40px; }
+</style>
+<p><input placeholder="search"></p>
+<p><a href="first.html">first page</a></p>
+<p><a href="second.html">second page</a></p>
+<script>
+  const input = document.querySelector("input");
+  input.addEventListener("input", () => (document.title = `input:${input.value}`));
+</script>

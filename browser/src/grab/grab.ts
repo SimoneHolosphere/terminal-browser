@@ -3,6 +3,7 @@ import path from "node:path";
 import { app } from "electron";
 import type { WebViewHandle } from "@zenbu-labs/pixel";
 import { bundledAsset } from "../assets";
+import { VIM_FOCUS_WATCHER, VIM_WORLD, VIM_WORLD_ID } from "../session/vim-page";
 
 const CHANNEL = "grab";
 const PLUGIN = "terminal-browser";
@@ -96,6 +97,8 @@ export function reactGrabPreloadPath(copyOnSelect = false): string {
       `if (process.isMainFrame) {
   const { webFrame } = require("electron");
   void webFrame.executeJavaScript(${JSON.stringify(early)});${copyOnSelectInjection}
+  webFrame.setIsolatedWorldInfo(${VIM_WORLD_ID}, { name: ${JSON.stringify(VIM_WORLD)} });
+  void webFrame.executeJavaScriptInIsolatedWorld(${VIM_WORLD_ID}, [{ code: ${JSON.stringify(VIM_FOCUS_WATCHER)} }]);
 }
 `,
     );

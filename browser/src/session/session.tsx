@@ -39,6 +39,19 @@ import {
 import type { CommandId, InstanceRow } from "shared";
 import { bundledAsset } from "../assets";
 import { CopyOnSelect, Grab, reactGrabPreloadPath } from "../grab/grab";
+import { VimKeys } from "./vim";
+import type { VimAction } from "./vim";
+import {
+  HINT_ALPHABET,
+  VimFocus,
+  blurPageFocus,
+  clearHints,
+  eraseHint,
+  scrollPage,
+  showHints,
+  typeHint,
+} from "./vim-page";
+import type { HintStep } from "./vim-page";
 import type { GrabRegion } from "../grab/grab";
 import { grabScreenshot } from "../grab/screenshot";
 import { AgentPaneFinder } from "../grab/target";
@@ -317,6 +330,13 @@ class Session {
   private clearData: ClearDataState | null = null;
   private browserImport: BrowserImportState | null = null;
   private findOpen = false;
+  private lastFindText = "";
+  private findLiveTab: number | null = null;
+  private readonly vimKeys = new VimKeys();
+  private vimInsert = false;
+  private hints: { tabId: number; handle: WebViewHandle; newTab: boolean } | null = null;
+  private readonly editableTabs = new Set<number>();
+  private readonly vimWatchers = new Map<number, VimFocus>();
   private urlEditOpen = false;
   private palette: { query: string; index: number } | null = null;
   private newTab: NewTabState | null = null;
@@ -389,6 +409,9 @@ class Session {
       {
         onActivated: () => {
           this.pageMenu = null;
+          this.vimInsert = false;
+          this.vimKeys.reset();
+          this.cancelHints();
           if (this.tabs.active && this.dialogs.has(this.tabs.active.id)) this.blurToOverlay();
           if (!this.overlayOpen()) this.setCaptureKeys(this.pageKeyCapture());
           this.reconcileRecord();
@@ -417,9 +440,16 @@ class Session {
             watcher.dispose();
             this.copyWatchers.delete(id);
           }
+          for (const [id, watcher] of [...this.vimWatchers]) {
+            if (this.tabs.has(id)) continue;
+            watcher.dispose();
+            this.vimWatchers.delete(id);
+            this.editableTabs.delete(id);
+          }
         },
         onActiveState: (state) => {
           this.ensureCopyWatcher();
+          this.ensureVimWatcher();
           const zoomed = Math.abs(state.zoom - this.lastZoom) > 0.001;
           if (zoomed && this.pageMenu?.kind !== "toolbar") this.showZoomHud(state.zoom);
           this.lastZoom = state.zoom;
@@ -730,6 +760,7 @@ class Session {
           }
           urlEdit={this.urlEditOpen}
           zoomHud={this.zoomHud}
+          vimHud={this.vimHud()}
           download={this.download}
           toast={this.toast}
           palette={
@@ -827,7 +858,11 @@ class Session {
       this.closeUrlEdit();
       if (text.trim()) this.tabs.activeHandle?.loadURL(this.resolveInput(text));
     },
-    findChange: (text) => this.tabs.activeHandle?.find(text),
+    findChange: (text) => {
+      this.lastFindText = text;
+      this.findLiveTab = this.tabs.active?.id ?? null;
+      this.tabs.activeHandle?.find(text);
+    },
     findNext: (forward) => this.tabs.activeHandle?.findNext(forward),
     findClose: () => this.closeFind(),
     paletteQuery: (text) => {
@@ -1138,11 +1173,176 @@ class Session {
       handle?.findNext(!event.mods.shift);
       return true;
     }
+    if (this.vimEnabled() && this.handleVimKey(event, command)) return true;
     if (command) {
       this.runCommand(command);
       return true;
     }
     return false;
+  }
+
+  private vimEnabled(): boolean {
+    return this.settings.get("keys.vim") === "on";
+  }
+
+  private vimInserting(tabId: number): boolean {
+    return this.vimInsert || this.editableTabs.has(tabId);
+  }
+
+  private vimHud(): string | null {
+    const tab = this.tabs.active;
+    if (!tab || !this.vimEnabled()) return null;
+    if (this.hints) return this.hints.newTab ? "-- HINTS: new tab --" : "-- HINTS --";
+    if (this.vimInserting(tab.id)) return "-- INSERT --";
+    return this.vimKeys.buffered || null;
+  }
+
+  private ensureVimWatcher(): void {
+    if (!this.vimEnabled()) return;
+    const tab = this.tabs.active;
+    const handle = tab?.ref.current;
+    if (!tab || !handle || this.vimWatchers.has(tab.id)) return;
+    const watcher = new VimFocus(handle, {
+      changed: (editable) => {
+        const was = this.editableTabs.has(tab.id);
+        if (editable) this.editableTabs.add(tab.id);
+        else this.editableTabs.delete(tab.id);
+        if (was !== editable && this.tabs.active?.id === tab.id) this.render();
+      },
+    });
+    this.vimWatchers.set(tab.id, watcher);
+    void watcher.enable().catch(() => {});
+  }
+
+  private handleVimKey(event: EngineKeyEvent, command: CommandId | null): boolean {
+    const tab = this.tabs.active;
+    const handle = tab?.ref.current;
+    if (!tab || !handle) return false;
+    this.ensureVimWatcher();
+    const { ctrl, alt, super: sup } = event.mods;
+    const plain = !ctrl && !alt && !sup;
+    if (this.hints) return this.handleHintKey(event, plain);
+    if (plain && event.key === "escape") {
+      if (this.vimKeys.buffered) {
+        this.vimKeys.reset();
+        this.render();
+        return true;
+      }
+      if (!this.vimInserting(tab.id)) return false;
+      this.vimInsert = false;
+      this.editableTabs.delete(tab.id);
+      blurPageFocus(handle);
+      this.render();
+      return true;
+    }
+    if (!plain || command || this.vimInserting(tab.id)) return false;
+    if (!event.text || [...event.text].length !== 1) return false;
+    const before = this.vimKeys.buffered;
+    const result = this.vimKeys.press(event.text);
+    if (result.kind === "action") this.runVimAction(result.action, result.count, handle);
+    if (this.vimKeys.buffered !== before) this.render();
+    return result.kind !== "pass";
+  }
+
+  private runVimAction(action: VimAction, count: number, handle: WebViewHandle) {
+    switch (action.kind) {
+      case "scroll":
+        scrollPage(handle, { kind: "by", x: action.x * count, y: action.y * count });
+        return;
+      case "scrollPages":
+        scrollPage(handle, { kind: "pages", pages: action.pages * count });
+        return;
+      case "scrollTo":
+        scrollPage(handle, { kind: "edge", edge: action.edge });
+        return;
+      case "findNext":
+        this.findAgain(handle, action.forward);
+        return;
+      case "insert":
+        this.vimInsert = true;
+        this.render();
+        return;
+      case "hints":
+        this.startHints(handle, action.newTab);
+        return;
+      case "command": {
+        const repeats = action.id === "tab.next" || action.id === "tab.previous" ? count : 1;
+        for (let i = 0; i < repeats; i++) this.runCommand(action.id);
+        return;
+      }
+    }
+  }
+
+  private startHints(handle: WebViewHandle, newTab: boolean) {
+    const tab = this.tabs.active;
+    if (!tab) return;
+    const hints = { tabId: tab.id, handle, newTab };
+    this.hints = hints;
+    this.render();
+    showHints(handle).then(
+      (count) => {
+        if (this.hints !== hints || count > 0) return;
+        this.hints = null;
+        this.showToast("No links to hint", "alert");
+      },
+      () => {
+        if (this.hints !== hints) return;
+        this.hints = null;
+        this.showToast("Hints unavailable on this page", "failed");
+      },
+    );
+  }
+
+  private cancelHints() {
+    if (!this.hints) return;
+    clearHints(this.hints.handle);
+    this.hints = null;
+    this.render();
+  }
+
+  private handleHintKey(event: EngineKeyEvent, plain: boolean): boolean {
+    const hints = this.hints!;
+    if (!plain || hints.tabId !== this.tabs.active?.id) {
+      this.cancelHints();
+      return false;
+    }
+    if (event.key === "escape") {
+      this.cancelHints();
+      return true;
+    }
+    const key = event.text?.toLowerCase() ?? "";
+    const step =
+      event.key === "backspace"
+        ? eraseHint(hints.handle)
+        : key.length === 1 && HINT_ALPHABET.includes(key)
+          ? typeHint(hints.handle, key, hints.newTab)
+          : null;
+    void step?.then(
+      (result) => this.hintStepped(hints, result),
+      () => this.hintStepped(hints, { kind: "gone" }),
+    );
+    return true;
+  }
+
+  private hintStepped(hints: NonNullable<Session["hints"]>, step: HintStep) {
+    if (this.hints !== hints || step.kind === "waiting") return;
+    this.hints = null;
+    if (step.kind === "open") {
+      const opener = this.tabs.active?.id === hints.tabId ? this.tabs.active : undefined;
+      this.tabs.create(step.url, false, opener);
+    }
+    this.render();
+  }
+
+  private findAgain(handle: WebViewHandle, forward: boolean) {
+    const tab = this.tabs.active;
+    if (!tab || !this.lastFindText) return;
+    if (this.findLiveTab === tab.id) {
+      handle.findNext(forward);
+      return;
+    }
+    this.findLiveTab = tab.id;
+    handle.find(this.lastFindText);
   }
 
   private runCommand(id: CommandId) {
@@ -2175,6 +2375,7 @@ class Session {
   private closeFind() {
     if (!this.findOpen) return;
     this.findOpen = false;
+    this.findLiveTab = null;
     this.tabs.activeHandle?.stopFind();
     this.setCaptureKeys(this.pageKeyCapture());
     this.refocusPage();

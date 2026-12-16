@@ -73,7 +73,7 @@ Off by default, behind a setting (`keys.vim`), so it can go upstream without cha
 2. Vim: the mode switch, insert-mode detection and the scroll API. This is the hardest part to get right on real sites.
 3. Vim command map and sequences.
 4. Link hints.
-5. Upstream: open an issue/discussion first (reference #438 for the shortcuts). Send bookmarks and vim as separate PRs.
+5. Not upstreamed: bookmarks and vim stay internal to the fork for now (decided 2026-12-16).
 
 ## Decisions
 

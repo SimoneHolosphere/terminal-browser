@@ -257,3 +257,31 @@ export function ZoomHud({
     </Box>
   );
 }
+
+export function VimHud({
+  text,
+  layout,
+  theme,
+}: {
+  text: string;
+  layout: ChromeLayout;
+  theme: Theme;
+}) {
+  const rem = layout.rem;
+  return (
+    <Box
+      style={{
+        position: "absolute",
+        inset: { bottom: rem * 0.6, right: rem * 0.75 },
+        height: rem * 2,
+        alignItems: "center",
+        padding: { left: rem * 0.8, right: rem * 0.8 },
+        background: theme.overlay,
+        border: { width: 1, color: theme.fieldBorder },
+        pointerEvents: "none",
+      }}
+    >
+      <Text style={{ fontSize: rem * 0.9, wrap: false, selectable: false }}>{text}</Text>
+    </Box>
+  );
+}
